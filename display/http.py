@@ -6,6 +6,8 @@ from pathlib import Path
 from display.authorization import apply_withdrawal, initialize_authorization_store, read_withdrawal_receipt
 from display.history import initialize_history_store, latest_appearance, list_appearances, read_screen_outcome
 from display.intake import DisplayOrder, initialize_intake_store, receive_order
+from display.protected import (apply_protected_withdrawal, initialize_screen_protected_store,
+                               parse_reported_orders)
 from display.show import show_ticket
 from service import (JsonHandler, Problem, database, local_server, query_value, required_text,
                      server_url, validate_link_token)
@@ -18,6 +20,7 @@ def initialize_display(db_path):
         initialize_intake_store(db)
         initialize_authorization_store(db)
         initialize_history_store(db)
+        initialize_screen_protected_store(db)
 
 
 class DisplayHandler(JsonHandler):
@@ -71,6 +74,11 @@ class DisplayHandler(JsonHandler):
                 grant_id = required_text(body.get('grant_id'), 'grant_id')
                 operation_id = required_text(body.get('operation_id'), 'operation_id')
                 return 200, apply_withdrawal(db, grant_id, operation_id)
+            case '/internal/protected-withdraw':
+                grant_id = required_text(body.get('grant_id'), 'grant_id')
+                operation_id = required_text(body.get('operation_id'), 'operation_id')
+                orders = parse_reported_orders(body.get('orders'))
+                return 200, apply_protected_withdrawal(db, grant_id, operation_id, orders)
         raise Problem(404, 'unknown_endpoint')
 
 

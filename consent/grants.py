@@ -45,3 +45,12 @@ def list_grants_covering_quote(db, quote_id):
     return tuple(row['grant_id'] for row in db.execute('''
         SELECT grant_id FROM grant_scope WHERE quote_id = ?
     ''', (quote_id,)))
+
+
+def grant_scopes_overlap(db, first_grant_id, second_grant_id):
+    row = db.execute('''
+        SELECT 1 FROM grant_scope AS first
+        JOIN grant_scope AS second ON second.quote_id = first.quote_id
+        WHERE first.grant_id = ? AND second.grant_id = ? LIMIT 1
+    ''', (first_grant_id, second_grant_id)).fetchone()
+    return row is not None

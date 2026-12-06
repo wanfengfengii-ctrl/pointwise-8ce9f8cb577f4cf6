@@ -2,6 +2,7 @@ import json
 from dataclasses import dataclass
 
 from close.archive import read_report_for_session
+from consent.protected_ops import pending_protected_grant
 from issue.eligibility import QueueBasis, capture_enqueue_basis
 from service import Problem, json_text, required_text, write
 
@@ -60,6 +61,10 @@ def enqueue_ticket(db, quote_id, operation_id):
         basis = capture_enqueue_basis(db, quote_id)
         if not basis.candidate_grant_ids:
             raise Problem(422, 'no_eligible_grants', quote_id=quote_id)
+        protected = pending_protected_grant(db)
+        if protected is not None and all(grant_id == protected
+                                         for grant_id in basis.candidate_grant_ids):
+            return None
         ticket = Ticket(f'ticket-{operation_id}', operation_id, SESSION_ID, basis)
         db.execute('''
             INSERT INTO tickets (ticket_id, operation_id, session_id, quote_id, candidates_json)

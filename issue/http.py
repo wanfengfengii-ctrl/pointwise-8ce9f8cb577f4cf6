@@ -10,6 +10,8 @@ from close.archive import initialize_report_archive
 from close.lookup import get_report
 from close.report import close_session
 from consent.grants import get_grant, initialize_grant_store, register_grant
+from consent.protected import get_protected_withdrawal_status, protected_withdraw_grant
+from consent.protected_ops import initialize_protected_withdrawal_store
 from consent.scope import match_grants
 from consent.status import get_withdrawal_status
 from consent.withdrawal_ops import initialize_withdrawal_store
@@ -58,6 +60,10 @@ class ScreenClient:
     def withdraw(self, grant_id, operation_id):
         return self._request('POST', '/internal/withdraw', {'grant_id': grant_id, 'operation_id': operation_id})
 
+    def protected_withdraw(self, grant_id, operation_id, orders):
+        delivery = {'grant_id': grant_id, 'operation_id': operation_id, 'orders': orders}
+        return self._request('POST', '/internal/protected-withdraw', delivery)
+
     def withdrawal_receipt(self, operation_id):
         return self._request('GET', endpoint('/internal/withdrawal', operation_id=operation_id))
 
@@ -69,6 +75,7 @@ def initialize_issuance(db_path, sample_file=None):
         initialize_quote_store(db)
         initialize_grant_store(db)
         initialize_withdrawal_store(db)
+        initialize_protected_withdrawal_store(db)
         initialize_ticket_store(db)
         initialize_receipt_store(db)
         initialize_report_archive(db)
@@ -116,6 +123,9 @@ class IssuanceHandler(JsonHandler):
                 return _response(get_ticket_status(db, self.screen, query_value(query, 'ticket_id')))
             case '/withdrawal':
                 return _response(get_withdrawal_status(db, self.screen, query_value(query, 'operation_id')))
+            case '/protected-withdrawal':
+                outcome = get_protected_withdrawal_status(db, query_value(query, 'operation_id'))
+                return _response(outcome, refusal_is_error=True)
             case '/report':
                 return 200, get_report(db, query_value(query, 'report_id'))
         raise Problem(404, 'unknown_endpoint')
@@ -129,6 +139,9 @@ class IssuanceHandler(JsonHandler):
                 return 200, register_grant(db, body.get('grant_id'), body.get('quote_ids'))
             case '/enqueue':
                 ticket = enqueue_ticket(db, body.get('quote_id'), body.get('operation_id'))
+                if ticket is None:
+                    return 202, {'status': 'pending', 'quote_id': body['quote_id'],
+                                 'operation_id': body['operation_id']}
                 return _response(local_ticket_status(db, ticket))
             case '/intake' | '/show':
                 ticket_id = required_text(body.get('ticket_id'), 'ticket_id')
@@ -138,6 +151,10 @@ class IssuanceHandler(JsonHandler):
             case '/withdraw':
                 outcome = withdraw_grant(db, self.screen, body.get('grant_id'), body.get('operation_id'))
                 return _response(outcome)
+            case '/protected-withdraw':
+                outcome = protected_withdraw_grant(db, self.screen, body.get('grant_id'),
+                                                   body.get('operation_id'))
+                return _response(outcome, refusal_is_error=True)
             case '/close':
                 return _response(close_session(db, self.screen, body.get('session_id')))
         raise Problem(404, 'unknown_endpoint')
